@@ -1,0 +1,23 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "hardcoded-db-password"
+description = "Hardcoded database password assignment"
+regex = '''(?i)(?:db_?password|database_?password)\s*[:=]\s*["']([^"']{6,})["']'''
+secretGroup = 1
+tags = ["password", "database"]
+
+[[rules]]
+id = "connection-string-with-password"
+description = "Connection string containing credentials"
+regex = '''(?i)(?:postgres(?:ql)?|mysql|redis|mongodb)://[^:\s/]*:(\S+)@[\w.-]+'''
+secretGroup = 1
+tags = ["credentials"]
+
+[[rules]]
+id = "smtp-password"
+description = "SMTP password in config"
+regex = '''(?i)smtp_?pass(?:word)?\s*[:=]\s*(\S.{5,})'''
+secretGroup = 1
+tags = ["password", "email"]

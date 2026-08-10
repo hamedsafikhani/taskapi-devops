@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "🔍 Scanning staged changes for secrets..."
+
+docker run --rm \
+  -v "$(pwd):/repo" \
+  zricethezav/gitleaks:latest \
+  protect --staged --source /repo --config /repo/.gitleaks.toml --verbose
+
+echo "✅ No secrets detected."

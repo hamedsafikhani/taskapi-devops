@@ -1,0 +1,21 @@
+# Secrets & local config
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+config.ini
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# Reports
+gitleaks-report.json
+
+# IDE
+.idea/
+.vscode/
