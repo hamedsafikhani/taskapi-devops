@@ -1,98 +1,164 @@
-import os
-import psycopg2
+import json
+import logging
+from contextlib import asynccontextmanager, contextmanager
+
 import redis
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from psycopg2.pool import ThreadedConnectionPool
+from pydantic import BaseModel, Field
 
-# --- Configuration ---
-DB_HOST = "localhost"
-DB_PORT = 5432
-DB_NAME = "taskdb"
-DB_USER = "postgres"
-DB_PASSWORD = "***REMOVED***"
+from app.config import get_settings
 
-REDIS_HOST = "localhost"
-REDIS_PORT = 6379
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
-SECRET_KEY = "***REMOVED***"
-JWT_SECRET = "***REMOVED***"
-AWS_ACCESS_KEY_ID = "AKIAIOSFODNN7EXAMPLE"
-AWS_SECRET_ACCESS_KEY = "***REMOVED***"
-STRIPE_API_KEY = "***REMOVED***"
+settings = get_settings()
 
-DEBUG = True
+_db_pool: ThreadedConnectionPool | None = None
+_redis_client: redis.Redis | None = None
 
-app = FastAPI(title="Task API")
+CACHE_KEY = "tasks:all"
 
 
-class Task(BaseModel):
-    title: str
-    done: bool = False
+def init_pools() -> None:
+    global _db_pool, _redis_client
 
+    _db_pool = ThreadedConnectionPool(
+        minconn=1,
+        maxconn=10,
+        host=settings.db_host,
+        port=settings.db_port,
+        dbname=settings.db_name,
+        user=settings.db_user,
+        password=settings.db_password,
+    )
 
-def get_db():
-    return psycopg2.connect(
-        host=DB_HOST, port=DB_PORT, dbname=DB_NAME,
-        user=DB_USER, password=DB_PASSWORD
+    _redis_client = redis.Redis(
+        host=settings.redis_host,
+        port=settings.redis_port,
+        password=settings.redis_password,
+        decode_responses=True,
+        socket_connect_timeout=3,
     )
 
 
-def get_cache():
-    return redis.Redis(host=REDIS_HOST, port=REDIS_PORT, decode_responses=True)
+def close_pools() -> None:
+    if _db_pool is not None:
+        _db_pool.closeall()
 
 
-@app.on_event("startup")
-def init_db():
-    conn = get_db()
-    cur = conn.cursor()
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS tasks (
-            id SERIAL PRIMARY KEY,
-            title TEXT NOT NULL,
-            done BOOLEAN DEFAULT FALSE
+@contextmanager
+def db_cursor(commit: bool = False):
+    conn = _db_pool.getconn()
+    try:
+        with conn.cursor() as cur:
+            yield cur
+        if commit:
+            conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        _db_pool.putconn(conn)
+
+
+def create_schema() -> None:
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS tasks (
+                id SERIAL PRIMARY KEY,
+                title TEXT NOT NULL,
+                done BOOLEAN NOT NULL DEFAULT FALSE
+            )
+            """
         )
-    """)
-    conn.commit()
-    cur.close()
-    conn.close()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info("Starting up with %s", settings)
+    init_pools()
+    create_schema()
+    yield
+    logger.info("Shutting down")
+    close_pools()
+
+
+app = FastAPI(title="Task API", debug=settings.debug, lifespan=lifespan)
+
+
+class TaskIn(BaseModel):
+    title: str = Field(min_length=1, max_length=500)
+    done: bool = False
 
 
 @app.get("/health")
 def health():
+    """Liveness probe: process is up."""
     return {"status": "ok"}
+
+
+@app.get("/ready")
+def ready():
+    """Readiness probe: dependencies are actually reachable."""
+    checks = {"database": "down", "redis": "down"}
+
+    try:
+        with db_cursor() as cur:
+            cur.execute("SELECT 1")
+            cur.fetchone()
+        checks["database"] = "up"
+    except Exception as exc:
+        logger.warning("Database check failed: %s", exc)
+
+    try:
+        _redis_client.ping()
+        checks["redis"] = "up"
+    except Exception as exc:
+        logger.warning("Redis check failed: %s", exc)
+
+    healthy = all(v == "up" for v in checks.values())
+    if not healthy:
+        raise HTTPException(status_code=503, detail=checks)
+    return {"status": "ready", "checks": checks}
 
 
 @app.get("/tasks")
 def list_tasks():
-    cache = get_cache()
-    cached = cache.get("tasks:all")
-    if cached:
-        return {"source": "cache", "data": cached}
+    try:
+        cached = _redis_client.get(CACHE_KEY)
+        if cached:
+            return {"source": "cache", "data": json.loads(cached)}
+    except redis.RedisError as exc:
+        logger.warning("Cache read failed, falling back to db: %s", exc)
 
-    conn = get_db()
-    cur = conn.cursor()
-    cur.execute("SELECT id, title, done FROM tasks ORDER BY id")
-    rows = cur.fetchall()
-    cur.close()
-    conn.close()
+    with db_cursor() as cur:
+        cur.execute("SELECT id, title, done FROM tasks ORDER BY id")
+        rows = cur.fetchall()
 
-    result = [{"id": r[0], "title": r[1], "done": r[2]} for r in rows]
-    cache.setex("tasks:all", 30, str(result))
-    return {"source": "db", "data": result}
+    data = [{"id": r[0], "title": r[1], "done": r[2]} for r in rows]
+
+    try:
+        _redis_client.setex(CACHE_KEY, settings.cache_ttl, json.dumps(data))
+    except redis.RedisError as exc:
+        logger.warning("Cache write failed: %s", exc)
+
+    return {"source": "db", "data": data}
 
 
-@app.post("/tasks")
-def create_task(task: Task):
-    conn = get_db()
-    cur = conn.cursor()
-    cur.execute(
-        "INSERT INTO tasks (title, done) VALUES (%s, %s) RETURNING id",
-        (task.title, task.done)
-    )
-    task_id = cur.fetchone()[0]
-    conn.commit()
-    cur.close()
-    conn.close()
+@app.post("/tasks", status_code=201)
+def create_task(task: TaskIn):
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            "INSERT INTO tasks (title, done) VALUES (%s, %s) RETURNING id",
+            (task.title, task.done),
+        )
+        task_id = cur.fetchone()[0]
 
-    get_cache().delete("tasks:all")
+    try:
+        _redis_client.delete(CACHE_KEY)
+    except redis.RedisError as exc:
+        logger.warning("Cache invalidation failed: %s", exc)
+
     return {"id": task_id, "title": task.title, "done": task.done}
