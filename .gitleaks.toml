@@ -21,3 +21,14 @@ description = "SMTP password in config"
 regex = '''(?i)smtp_?pass(?:word)?\s*[:=]\s*(\S.{5,})'''
 secretGroup = 1
 tags = ["password", "email"]
+
+[allowlist]
+description = "Ignore redaction placeholders left by history rewrite"
+regexes = [
+    '''\*\*\*REMOVED\*\*\*''',
+    '''(?i)(changeme|placeholder|your[-_]?\w+[-_]?here|example|dummy|fake)''',
+]
+paths = [
+    '''\.env\.example$''',
+    '''\.gitleaks\.toml$''',
+]
