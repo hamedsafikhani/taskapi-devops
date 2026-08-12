@@ -20,3 +20,6 @@ gitleaks-report.json
 .idea/
 .vscode/
 backups/
+
+# Secrets
+secrets/

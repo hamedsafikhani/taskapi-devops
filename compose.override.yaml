@@ -1,0 +1,34 @@
+# Development overrides — applied automatically by `docker compose up`.
+# Production runs: docker compose -f compose.yaml up -d
+services:
+  api:
+    build:
+      target: runtime
+    environment:
+      DEBUG: "true"
+    command:
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --reload
+      - --reload-dir
+      - /app/app
+    volumes:
+      - ./app:/app/app:ro
+    read_only: false
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1G
+
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  cache:
+    ports:
+      - "127.0.0.1:6379:6379"

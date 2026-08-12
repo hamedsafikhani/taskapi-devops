@@ -6,11 +6,29 @@ class ConfigError(RuntimeError):
     """Raised when required configuration is missing or invalid."""
 
 
+def _read_secret_file(path: str) -> str:
+    """Read a secret from a mounted file (Docker/Swarm/K8s secret pattern)."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            return fh.read().strip()
+    except OSError as exc:
+        raise ConfigError(f"Cannot read secret file {path}: {exc}") from exc
+
+
 def _required(name: str) -> str:
-    """Read a mandatory env var. Fail loudly if absent."""
+    """Read a mandatory setting, preferring <NAME>_FILE over <NAME>."""
+    file_path = os.environ.get(f"{name}_FILE")
+    if file_path:
+        value = _read_secret_file(file_path)
+        if not value:
+            raise ConfigError(f"Secret file for {name} is empty: {file_path}")
+        return value
+
     value = os.environ.get(name)
     if value is None or value.strip() == "":
-        raise ConfigError(f"Missing required environment variable: {name}")
+        raise ConfigError(
+            f"Missing required configuration: set {name} or {name}_FILE"
+        )
     return value
 
 
