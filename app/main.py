@@ -162,3 +162,4 @@ def create_task(task: TaskIn):
         logger.warning("Cache invalidation failed: %s", exc)
 
     return {"id": task_id, "title": task.title, "done": task.done}
+# trivial change

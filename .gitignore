@@ -19,3 +19,4 @@ gitleaks-report.json
 # IDE
 .idea/
 .vscode/
+backups/
