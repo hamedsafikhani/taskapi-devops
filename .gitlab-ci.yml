@@ -3,7 +3,7 @@ stages:
   - build
   - scan
   - publish
-
+  - deploy
 variables:
   IMAGE: $CI_REGISTRY_IMAGE
   TAG: $CI_COMMIT_SHORT_SHA
@@ -49,3 +49,45 @@ push-image:
     - docker push "$IMAGE:$TAG"
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+# ---------- Stage 5: deploy ----------
+deploy-production:
+  stage: deploy
+  image: alpine:3.20
+  before_script:
+    - apk add --no-cache openssh-client
+    - eval $(ssh-agent -s)
+    - chmod 600 "$SSH_PRIVATE_KEY"
+    - ssh-add "$SSH_PRIVATE_KEY"
+    - mkdir -p ~/.ssh && chmod 700 ~/.ssh
+    - ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+  script:
+    - |
+      ssh "$DEPLOY_USER@$DEPLOY_HOST" bash -s << ENDSSH
+      set -euo pipefail
+      cd "$DEPLOY_PATH"
+
+      # Pin the exact image built by this pipeline
+      sed -i "s|^IMAGE_TAG=.*|IMAGE_TAG=$IMAGE:$TAG|" .env
+      grep IMAGE_TAG .env
+
+      docker compose -f compose.yaml pull
+      docker compose -f compose.yaml up -d
+
+      # Wait for the app to report ready
+      for i in \\$(seq 1 30); do
+        if curl -fsS http://localhost:8000/ready > /dev/null 2>&1; then
+          echo "Deployment healthy after \\$i attempts"
+          exit 0
+        fi
+        sleep 2
+      done
+
+      echo "ERROR: app did not become ready" >&2
+      docker compose -f compose.yaml logs api --tail 30
+      exit 1
+      ENDSSH
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+  environment:
+    name: production
