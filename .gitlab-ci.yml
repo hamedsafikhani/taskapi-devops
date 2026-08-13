@@ -1,0 +1,11 @@
+stages:
+  - verify
+
+sanity-check:
+  stage: verify
+  image: docker:27-cli
+  script:
+    - echo "Runner is alive"
+    - docker version
+    - ls -la
+    - git log --oneline -3
