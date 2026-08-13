@@ -62,21 +62,21 @@ deploy-production:
     - ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
   script:
     - |
-      ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes "$DEPLOY_USER@$DEPLOY_HOST" bash -s << ENDSSH
+      ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes \
+          "$DEPLOY_USER@$DEPLOY_HOST" \
+          "DEPLOY_PATH='$DEPLOY_PATH' NEW_IMAGE='$IMAGE:$TAG' bash -s" << 'ENDSSH'
       set -euo pipefail
       cd "$DEPLOY_PATH"
 
-      # Pin the exact image built by this pipeline
-      sed -i "s|^IMAGE_TAG=.*|IMAGE_TAG=$IMAGE:$TAG|" .env
+      sed -i "s|^IMAGE_TAG=.*|IMAGE_TAG=$NEW_IMAGE|" .env
       grep IMAGE_TAG .env
 
       docker compose -f compose.yaml pull
       docker compose -f compose.yaml up -d
 
-      # Wait for the app to report ready
-      for i in \\$(seq 1 30); do
+      for i in $(seq 1 30); do
         if curl -fsS http://localhost:8000/ready > /dev/null 2>&1; then
-          echo "Deployment healthy after \\$i attempts"
+          echo "Deployment healthy after $i attempts"
           exit 0
         fi
         sleep 2
