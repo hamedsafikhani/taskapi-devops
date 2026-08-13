@@ -1,11 +1,51 @@
 stages:
-  - verify
+  - security
+  - build
+  - scan
+  - publish
 
-sanity-check:
-  stage: verify
+variables:
+  IMAGE: $CI_REGISTRY_IMAGE
+  TAG: $CI_COMMIT_SHORT_SHA
+# ---------- Stage 1: secret scanning ----------
+gitleaks:
+  stage: security
+  image:
+    name: zricethezav/gitleaks:latest
+    entrypoint: [""]
+  script:
+    - gitleaks detect --source . --config .gitleaks.toml --verbose --redact
+  allow_failure: false
+
+# ---------- Stage 2: build ----------
+build-image:
+  stage: build
   image: docker:27-cli
   script:
-    - echo "Runner is alive"
-    - docker version
-    - ls -la
-    - git log --oneline -3
+    - docker build
+        --label "org.opencontainers.image.revision=$CI_COMMIT_SHA"
+        --label "org.opencontainers.image.source=$CI_PROJECT_URL"
+        -t "$IMAGE:$TAG" .
+    - docker images "$IMAGE"
+
+# ---------- Stage 3: vulnerability scan ----------
+trivy:
+  stage: scan
+  image:
+    name: aquasec/trivy:latest
+    entrypoint: [""]
+  script:
+    - trivy image --severity HIGH,CRITICAL --scanners vuln
+        --exit-code 0 "$IMAGE:$TAG"
+    - trivy image --severity CRITICAL --scanners vuln
+        --exit-code 1 --ignore-unfixed "$IMAGE:$TAG"
+
+# ---------- Stage 4: publish ----------
+push-image:
+  stage: publish
+  image: docker:27-cli
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker push "$IMAGE:$TAG"
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

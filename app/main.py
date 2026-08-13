@@ -96,7 +96,7 @@ class TaskIn(BaseModel):
 @app.get("/health")
 def health():
     """Liveness probe: process is up."""
-    return {"status": "ok", "mode": "dev"}
+    return {"status": "ok", "host": "laptop"}
 
 
 @app.get("/ready")
