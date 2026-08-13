@@ -4,6 +4,7 @@ stages:
   - scan
   - publish
   - deploy
+
 variables:
   IMAGE: $CI_REGISTRY_IMAGE
   TAG: $CI_COMMIT_SHORT_SHA
