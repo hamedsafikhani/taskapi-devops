@@ -68,7 +68,7 @@ deploy-production:
           "DEPLOY_PATH='$DEPLOY_PATH' NEW_IMAGE='$IMAGE:$TAG' bash -s" << 'ENDSSH'
       set -euo pipefail
       cd "$DEPLOY_PATH"
-
+      export COMPOSE_FILE=compose.yaml:compose.prod.yaml
       sed -i "s|^IMAGE_TAG=.*|IMAGE_TAG=$NEW_IMAGE|" .env
       grep IMAGE_TAG .env
 
