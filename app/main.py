@@ -3,7 +3,7 @@ import logging
 from contextlib import asynccontextmanager, contextmanager
 
 import redis
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from psycopg2.pool import ThreadedConnectionPool
 from pydantic import BaseModel, Field
 
@@ -163,3 +163,14 @@ def create_task(task: TaskIn):
 
     return {"id": task_id, "title": task.title, "done": task.done}
 # trivial change
+
+
+@app.get("/whoami")
+def whoami(request: Request):
+    return {
+        "client": request.client.host if request.client else None,
+        "x_real_ip": request.headers.get("x-real-ip"),
+        "x_forwarded_for": request.headers.get("x-forwarded-for"),
+        "x_forwarded_proto": request.headers.get("x-forwarded-proto"),
+        "host": request.headers.get("host"),
+    }
