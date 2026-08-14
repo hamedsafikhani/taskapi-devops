@@ -76,7 +76,7 @@ deploy-production:
       docker compose -f compose.yaml up -d
 
       for i in $(seq 1 30); do
-        if curl -fsS http://localhost:8000/ready > /dev/null 2>&1; then
+        if curl -fsS http://localhost/ready > /dev/null 2>&1; then
           echo "Deployment healthy after $i attempts"
           exit 0
         fi
