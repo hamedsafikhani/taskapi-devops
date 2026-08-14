@@ -30,7 +30,7 @@ build-image:
     - docker images "$IMAGE"
 
 # ---------- Stage 3: vulnerability scan ----------
-.trivy:
+trivy:
   stage: scan
   image:
     name: aquasec/trivy:latest

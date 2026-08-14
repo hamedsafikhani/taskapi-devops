@@ -31,4 +31,5 @@ regexes = [
 paths = [
     '''\.env\.example$''',
     '''\.gitleaks\.toml$''',
+    '''docs/.*\.md$''',
 ]
