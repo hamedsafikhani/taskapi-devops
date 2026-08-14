@@ -72,8 +72,8 @@ deploy-production:
       sed -i "s|^IMAGE_TAG=.*|IMAGE_TAG=$NEW_IMAGE|" .env
       grep IMAGE_TAG .env
 
-      docker compose -f compose.yaml pull
-      docker compose -f compose.yaml up -d
+      docker compose pull
+      docker compose up -d --remove-orphans
 
       for i in $(seq 1 30); do
         if curl -fsS http://localhost/ready > /dev/null 2>&1; then
@@ -84,7 +84,7 @@ deploy-production:
       done
 
       echo "ERROR: app did not become ready" >&2
-      docker compose -f compose.yaml logs api --tail 30
+      docker compose logs api --tail 30
       exit 1
       ENDSSH
   rules:
