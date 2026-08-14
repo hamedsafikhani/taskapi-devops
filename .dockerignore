@@ -1,0 +1,38 @@
+# Git
+.git
+.gitignore
+.githooks
+
+# Secrets — never enter the build context
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Docker & CI
+Dockerfile*
+compose*.yaml
+.dockerignore
+.gitlab-ci.yml
+
+# Docs & tooling
+README.md
+docs/
+backups/
+*.sh
+.gitleaks.toml
+
+# IDE
+.idea/
+.vscode/
