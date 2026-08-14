@@ -1,0 +1,33 @@
+# Production overlay. Usage:
+#   docker compose -f compose.yaml -f compose.prod.yaml up -d
+# IMAGE_TAG is written by the deploy pipeline — never edited by hand.
+
+services:
+  api:
+    image: ${IMAGE_TAG}
+    read_only: true
+    tmpfs:
+      - /tmp:size=64M,mode=1777
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+        reservations:
+          memory: 128M
+
+  db:
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  cache:
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  proxy:
+    ports:
+      - "80:80"

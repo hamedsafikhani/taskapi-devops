@@ -1,9 +1,12 @@
-# Development overrides — applied automatically by `docker compose up`.
-# Production runs: docker compose -f compose.yaml up -d
+# Development overlay. Usage:
+#   docker compose -f compose.yaml -f compose.dev.yaml up -d
+
 services:
   api:
     build:
-      target: runtime
+      context: .
+      dockerfile: Dockerfile
+    image: taskapi:dev
     environment:
       DEBUG: "true"
     command:
@@ -13,6 +16,9 @@ services:
       - 0.0.0.0
       - --port
       - "8000"
+      - --proxy-headers
+      - --forwarded-allow-ips
+      - "*"
       - --reload
       - --reload-dir
       - /app/app
@@ -32,3 +38,7 @@ services:
   cache:
     ports:
       - "127.0.0.1:6379:6379"
+
+  proxy:
+    ports:
+      - "8080:80"

@@ -1,11 +1,23 @@
+# Structural definition shared by every environment.
+# Environment-specific settings live in compose.dev.yaml / compose.prod.yaml.
+#
+#   dev:  docker compose -f compose.yaml -f compose.dev.yaml up -d
+#   prod: docker compose -f compose.yaml -f compose.prod.yaml up -d
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   api:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: taskapi:v4
     restart: unless-stopped
     env_file: .env
+    environment:
+      DB_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
     depends_on:
       db:
         condition: service_healthy
@@ -17,25 +29,8 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    read_only: true
-    tmpfs:
-      - /tmp:size=64M,mode=1777
-    deploy:
-      resources:
-        limits:
-          cpus: "1.0"
-          memory: 512M
-        reservations:
-          memory: 128M
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-    environment:
-      DB_PASSWORD_FILE: /run/secrets/db_password
-    secrets:
-      - source: db_password
+    logging: *default-logging
+
   db:
     image: postgres:16-alpine
     restart: unless-stopped
@@ -57,15 +52,8 @@ services:
       - backend
     security_opt:
       - no-new-privileges:true
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+    logging: *default-logging
+
   cache:
     image: redis:7-alpine
     user: "999:1000"
@@ -84,26 +72,21 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    deploy:
-      resources:
-        limits:
-          memory: 256M
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+    logging: *default-logging
+
   proxy:
     image: nginx:1.27-alpine
     restart: unless-stopped
-    ports:
-      - "8080:80"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
       - api
     networks:
       - backend
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+
 secrets:
   db_password:
     file: ./secrets/db_password.txt
