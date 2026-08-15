@@ -467,3 +467,29 @@ polling port 8000, which no longer exists.
 - Negative test for the health loop: break `.env` deliberately, confirm the
   deploy actually goes red. An untested check is not a check.
 
+
+---
+
+## The assumption nobody wrote down
+
+`build-image` and `push-image` are separate jobs in separate containers, so by
+rights the second should not be able to see what the first built. It works only
+because the runner mounts the host's Docker socket into every job — all of them
+are driving the same daemon, and the image never leaves the host.
+
+Nothing in the pipeline said so. It was decided when the runner was registered,
+in a file that is not in the repository, and the pipeline silently depends on it.
+
+Under a docker-in-docker executor, or across more than one runner, `push-image`
+would fail with `No such image` and the cause would be nowhere in the project.
+
+Two costs come with that socket mount, both worth stating plainly rather than
+discovering later:
+
+- any job that runs on this runner has effective root on the host, since it can
+  start a privileged container mounting anything
+- every pipeline leaves an image behind on the host, so disk usage grows without
+  a prune step
+
+Found this by being asked how the two jobs share an image — a question the
+project could not answer from its own documentation.

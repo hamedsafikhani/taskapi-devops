@@ -1,3 +1,17 @@
+# Requires a GitLab Runner with the Docker executor and the host Docker socket
+# mounted into job containers:
+#
+#   [runners.docker]
+#     volumes = ["/cache", "/var/run/docker.sock:/var/run/docker.sock"]
+#
+# This is load-bearing. Because every job talks to the same host daemon, the
+# image built in `build-image` is still present when `push-image` runs, and
+# `trivy` can scan it. Under a docker-in-docker executor each job gets its own
+# daemon and both would fail with "No such image" — build and push would have to
+# be merged into one job, or the image passed between them explicitly.
+#
+# It also means every pipeline leaves an image on the host. Prune periodically.
+
 stages:
   - security
   - build

@@ -100,6 +100,11 @@ picks "the newest tag" reinvents `latest` and loses the ability to roll back.
 - Registry runs over plain HTTP on a LAN, requiring `insecure-registries`
 - Trivy re-downloads its vulnerability database on every run
 - The health-check loop has not been tested against a deliberate failure
+- The pipeline assumes a single Docker-executor runner sharing the host daemon;
+  jobs pass images to each other implicitly rather than explicitly, so it will
+  not survive a move to docker-in-docker or a multi-runner setup unchanged
+- Mounting the host Docker socket into job containers grants those jobs
+  effective root on the runner host
 
 ## Notes
 
